@@ -944,6 +944,7 @@ describe("seshi capture install|uninstall|status (F9.6)", () => {
       ["codex", false],
       ["copilot-cli", false],
       ["cursor", true],
+      ["omp", false],
       ["opencode", false],
       ["pi", false],
     ]);

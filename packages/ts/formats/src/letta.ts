@@ -21,6 +21,11 @@ export type LettaSource = TranscriptTrajectorySource;
 
 export interface LettaAdapterOptions {
   source: LettaSource;
+  /** The format sessions are filed under, when it is not the library's \`source\`: an agent whose
+   * logs the library reads as another's (omp's, as pi's). The meta record's \`source\` says it. */
+  format?: string;
+  /** The format this one refines (\`FormatAdapter.refines\`). */
+  refines?: string;
   chunkable?: boolean;
   revision?: number;
   detect?: FormatDetection;
@@ -146,13 +151,22 @@ export function firstJsonlField(
   return undefined;
 }
 
+/** The meta record says \`format\` is the source, where the library named the one it read. */
+function asFormat(records: NormalizedRecord[], format: string): NormalizedRecord[] {
+  const meta = records[0];
+  if (meta?.role !== "meta") return records;
+  return [{ ...meta, source: format } as NormalizedRecord, ...records.slice(1)];
+}
+
 export function lettaAdapter(options: LettaAdapterOptions): FormatAdapter {
   const { source, prepare, inject, finish, calls, toolSizes } = options;
+  const format = options.format ?? source;
   return {
-    source,
+    source: format,
     chunkable: options.chunkable ?? true,
     version: `${options.revision ?? 1}+trajectory.${NORMALIZER_VERSION}`,
     detect: options.detect,
+    ...(options.refines ? { refines: options.refines } : {}),
     normalize(transcript: string, chunk?: Chunk): NormalizedRecord[] | NormalizedTranscript {
       const ready = prepare ? prepare(transcript) : transcript;
       const injected = inject?.(ready);
@@ -170,6 +184,7 @@ export function lettaAdapter(options: LettaAdapterOptions): FormatAdapter {
       } else {
         records = letta({ source, transcript: prepared }).records;
       }
+      if (format !== source) records = asFormat(records, format);
       records = withToolSizes(records, toolSizes?.(transcript, chunk));
       const finished = withAgentVersion(
         finish ? finish(records, transcript) : records,

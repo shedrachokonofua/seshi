@@ -73,6 +73,9 @@ export interface FormatAdapter {
    * omitted. */
   readonly version?: string;
   readonly detect?: FormatDetection;
+  /** The format this one refines: a fork of an agent whose logs are the other format's, with
+   * lines of its own (omp's are pi's). Detection claims a sample both match for this one. */
+  readonly refines?: string;
   normalize(transcript: string, chunk?: Chunk): NormalizedRecord[] | NormalizedTranscript;
   /** For a format that also arrives as span sets (OTLP, Datadog): how its spans are grouped,
    * normalized and assembled (X4.2). A format without it takes logs only. */
