@@ -10,7 +10,7 @@
 workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
-    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "aether"
 
 variables:
@@ -22,7 +22,7 @@ variables:
 mirror:
   image: alpine/git:2.47.2
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
   script:
     - test -n "$MIRROR_TOKEN"
     - git clone --quiet --bare "$GITHUB_REPO" repo.git
@@ -36,7 +36,8 @@ build:image:
   tags:
     - buildah
   rules:
-    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "aether"
+    # A push, or a run started by hand on `aether`.
+    - if: $CI_COMMIT_BRANCH == "aether" && $CI_PIPELINE_SOURCE =~ /^(push|web|api)$/
   before_script:
     - buildah --version
     - echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
