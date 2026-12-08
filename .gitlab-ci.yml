@@ -4,7 +4,7 @@
 # - mirror: on a schedule (or by hand), copies every branch of the GitHub fork into this
 #   GitLab project. GitLab CE has no pull mirroring. Needs MIRROR_TOKEN, a project access
 #   token (Maintainer, write_repository), as a masked CI variable.
-# - build:image: on a push to `aether`, builds the multi-arch server image (apps/seshi/Dockerfile)
+# - build:image: on a push to `aether`, builds the amd64 server image (apps/seshi/Dockerfile)
 #   and pushes it to this project's registry, tagged by short SHA and `aether`.
 
 workflow:
@@ -48,6 +48,8 @@ build:image:
   script:
     - TAG="$CI_COMMIT_SHORT_SHA"
     - buildah manifest create "$IMAGE:$TAG"
-    - buildah build --jobs=2 --platform=linux/amd64,linux/arm64 --manifest "$IMAGE:$TAG" -f apps/seshi/Dockerfile .
+    # amd64 only: the runners are amd64 with no arm64 emulation, which the final stage's RUN
+    # needs. aether pins seshi to amd64 nodes.
+    - buildah build --platform=linux/amd64 --manifest "$IMAGE:$TAG" -f apps/seshi/Dockerfile .
     - buildah manifest push --all "$IMAGE:$TAG" "docker://$IMAGE:$TAG"
     - buildah manifest push --all "$IMAGE:$TAG" "docker://$IMAGE:aether"
