@@ -40,6 +40,10 @@ build:image:
     - if: $CI_COMMIT_BRANCH == "aether" && $CI_PIPELINE_SOURCE =~ /^(push|web|api)$/
   before_script:
     - buildah --version
+    # The Dockerfile names Docker Hub images by short name (oven/bun, debian), which buildah
+    # will not resolve without a terminal to ask at: resolve them on Docker Hub.
+    - printf 'unqualified-search-registries = ["docker.io"]\nshort-name-mode = "permissive"\n' > /tmp/registries.conf
+    - export CONTAINERS_REGISTRIES_CONF=/tmp/registries.conf
     - echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:
     - TAG="$CI_COMMIT_SHORT_SHA"
