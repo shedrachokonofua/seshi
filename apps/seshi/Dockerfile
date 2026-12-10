@@ -42,7 +42,8 @@ COPY brand/glyph/seshi-glyph-badge.svg ./brand/glyph/
 # install takes LanceDB's (and DuckDB's) native package for the target, not the build machine
 # (--os, --cpu), since the binary carries it. The -sql build downloads the `lance` extension
 # and checks it against scripts/duckdb-extensions.json.
-RUN case "$TARGETARCH" in \
+RUN --mount=type=cache,id=bun-seshi,target=/root/.bun/install/cache \
+    case "$TARGETARCH" in \
       amd64) target=bun-linux-x64-baseline cpu=x64 ;; \
       arm64) target=bun-linux-arm64 cpu=arm64 ;; \
       *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
@@ -69,9 +70,12 @@ FROM debian:bookworm-slim
 # user, so an existing volume stays writable.
 # The binary lives in /opt/seshi/, with anything it needs beside it (the -sql image's duckdb/),
 # and is on PATH as /usr/local/bin/seshi; it finds duckdb/ beside its real path.
-RUN apt-get update && apt-get upgrade -y \
+RUN rm -f /etc/apt/apt.conf.d/docker-clean \
+ && echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
+RUN --mount=type=cache,id=apt-cache-seshi,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=apt-lib-seshi,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends ca-certificates \
- && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 1000 --home-dir /data --shell /usr/sbin/nologin seshi \
  && mkdir -p /data && chown seshi:seshi /data \
  && ln -s /opt/seshi/seshi /usr/local/bin/seshi

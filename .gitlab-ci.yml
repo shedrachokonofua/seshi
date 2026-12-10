@@ -15,8 +15,6 @@ workflow:
 
 variables:
   GITHUB_REPO: "https://github.com/shedrachokonofua/seshi.git"
-  STORAGE_DRIVER: "vfs"
-  BUILDAH_FORMAT: "docker"
   IMAGE: "$CI_REGISTRY_IMAGE"
 
 mirror:
@@ -31,25 +29,43 @@ mirror:
     - git push --prune --force "${CI_SERVER_PROTOCOL}://oauth2:${MIRROR_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" 'refs/heads/*:refs/heads/*'
 
 build:image:
-  # Pinned as vigil's is: buildah 1.46.1 builds the wrong per-arch stage.
-  image: quay.io/buildah/stable:v1.43.1
-  tags:
-    - buildah
+  image:
+    name: docker.io/moby/buildkit:v0.35.1-rootless@sha256:7d02292556e66feea6d2d89b7ec143503b57e4f59a4efc6b7ece8547e4d3e5be
+    entrypoint: [""]
+  variables:
+    DOCKER_CONFIG: /tmp/docker-config
   rules:
     # A push, or a run started by hand on `aether`.
     - if: $CI_COMMIT_BRANCH == "aether" && $CI_PIPELINE_SOURCE =~ /^(push|web|api)$/
   before_script:
-    - buildah --version
-    # The Dockerfile names Docker Hub images by short name (oven/bun, debian), which buildah
-    # will not resolve without a terminal to ask at: resolve them on Docker Hub.
-    - printf 'unqualified-search-registries = ["docker.io"]\nshort-name-mode = "permissive"\n' > /tmp/registries.conf
-    - export CONTAINERS_REGISTRIES_CONF=/tmp/registries.conf
-    - echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - mkdir -p "$DOCKER_CONFIG"
+    - |
+      AUTH=$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')
+      printf '{"auths":{"%s":{"auth":"%s"}}}\n' "$CI_REGISTRY" "$AUTH" > "$DOCKER_CONFIG/config.json"
+    - |
+      buildctl \
+        --addr "$BUILDKIT_HOST" \
+        --tlscacert "$BUILDKIT_TLS_CA_CERT" \
+        --tlscert "$BUILDKIT_TLS_CLIENT_CERT" \
+        --tlskey "$BUILDKIT_TLS_CLIENT_KEY" \
+        debug workers
   script:
     - TAG="$CI_COMMIT_SHORT_SHA"
-    - buildah manifest create "$IMAGE:$TAG"
-    # amd64 only: the runners are amd64 with no arm64 emulation, which the final stage's RUN
-    # needs. aether pins seshi to amd64 nodes.
-    - buildah build --platform=linux/amd64 --manifest "$IMAGE:$TAG" -f apps/seshi/Dockerfile .
-    - buildah manifest push --all "$IMAGE:$TAG" "docker://$IMAGE:$TAG"
-    - buildah manifest push --all "$IMAGE:$TAG" "docker://$IMAGE:aether"
+    - CACHE_IMAGE="$IMAGE/cache"
+    - PUSH_NAMES="$IMAGE:$TAG,$IMAGE:aether"
+    # amd64 only: BuildKit workers are amd64 with no arm64 emulation, which
+    # the final stage's RUN needs. aether pins seshi to amd64 nodes.
+    - |
+      buildctl \
+        --addr "$BUILDKIT_HOST" \
+        --tlscacert "$BUILDKIT_TLS_CA_CERT" \
+        --tlscert "$BUILDKIT_TLS_CLIENT_CERT" \
+        --tlskey "$BUILDKIT_TLS_CLIENT_KEY" \
+        build \
+        --frontend=dockerfile.v0 \
+        --local context=. \
+        --local dockerfile=apps/seshi \
+        --opt platform=linux/amd64 \
+        --import-cache "type=registry,ref=$CACHE_IMAGE" \
+        --export-cache "type=registry,ref=$CACHE_IMAGE,mode=max" \
+        --output "type=image,\"name=$PUSH_NAMES\",push=true"
